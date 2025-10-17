@@ -2,7 +2,7 @@
 #SBATCH --account="IscrB_EXCEED"
 #SBATCH --job-name="cudec"
 #SBATCH --time=00:05:00
-#SBATCH --nodes=2      ##adjust
+#SBATCH --nodes=1      ##adjust
 #SBATCH --ntasks-per-node=4
 #SBATCH --gres=gpu:4
 #SBATCH --cpus-per-task=8
@@ -25,4 +25,4 @@ echo "Using directory: $ROOT_DIR"
 export LD_LIBRARY_PATH=$ROOT_DIR:$LD_LIBRARY_PATH
 
 chmod 777 binder.sh
-mpirun -np 8 --map-by node:PE=8 --rank-by core  ./binder.sh ./mhit36
+mpirun -np 4 --map-by node:PE=8 --rank-by core  ./binder.sh ./mhit36

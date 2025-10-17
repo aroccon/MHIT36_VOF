@@ -3,10 +3,9 @@
 !###########################################################################
 subroutine readinput
 use velocity
-use phase
+use vofmod
 use param
 use mpivar
-use particles
 implicit none
 
 open(unit=55,file='input.inp',form='formatted',status='old')
@@ -29,10 +28,7 @@ read(55,*) k0
 ! phase-field parameters
 read(55,*) radius
 read(55,*) sigma
-read(55,*) epsr   
-! particle parameters
-read(55,*) npart
-read(55,*) inpart
+read(55,*) C
  
 
 ! compute pre-defined constant 

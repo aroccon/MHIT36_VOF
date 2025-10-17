@@ -6,8 +6,7 @@ use cudecomp
 use cufft
 use mpi
 use velocity 
-use phase
-use particles
+use vofmod
 use param
 use mpivar
 use cudecompvar
@@ -223,6 +222,14 @@ enddo
 ! allocate k_d on the device (later on remove and use OpenACC + managed memory?)
 allocate(kx_d, source=kx)
 
+allocate(mysin(nx), mycos(nx))
+do i=1,nx
+   ! compute here the sin to avoid multiple computations of sin
+   mysin(i)=sin(k0*x(i)+dx/2)
+   ! compute here the cos to avoid multiple computations of cos
+   mycos(i)=cos(k0*x(i)+dx/2)
+enddo
+
 !########################################################################################################################################
 ! 1. INITIALIZATION AND cuDECOMP AUTOTUNING : END
 !########################################################################################################################################
@@ -330,7 +337,7 @@ CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, w, work_halo_d, CUDE
                jg = piX%lo(2) + j - 1 
                do i = 1, piX%shape(1)
                   pos=(x(i)-lx/2)**2d0 +  (x(jg)-lx/2)**2d0 + (x(kg)-lx/2)**2d0
-                  phi(i,j,k) = 0.5d0*(1.d0-tanh((sqrt(pos)-radius)/2/eps))
+                  vof(i,j,k) = 0.5d0*(1.d0-tanh((sqrt(pos)-radius)/2/eps))
                enddo
             enddo
          enddo
@@ -345,9 +352,9 @@ CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, w, work_halo_d, CUDE
       call readfield_restart(tstart,5)
    endif
    ! update halo
-   !$acc host_data use_device(phi)
-   CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, phi, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 2))
-   CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, phi, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 3))
+   !$acc host_data use_device(vof)
+   CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, vof, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 2))
+   CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, vof, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 3))
    !$acc end host_data 
 #endif
 
@@ -438,7 +445,7 @@ do t=tstart,tfin
       CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, nzn, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 3))
       !$acc end host_data 
 
-      !$acc parallel loop collapse(3) present(phi,u,v,w,nxn,nyn,nzn)
+      !$acc parallel loop collapse(3) present(vof,u,v,w,nxn,nyn,nzn)
       !2 - SPLI ADVECTION
       do k=1+halo_ext, piX%shape(3)-halo_ext
          do j=1+halo_ext, piX%shape(2)-halo_ext
@@ -529,21 +536,21 @@ do t=tstart,tfin
                Fz_comp_minus = u_c_face * (F_face*(1.d0 - F_face))
 
                ! ---------- Update: advection + compression divergence ----------
-               phitmp = phi(i,j,k) - dt*dxi*(Fx_plus - Fx_minus)          -dt*dxi*(Fy_plus      - Fy_minus)     -dt*dxi*(Fz_plus      - Fz_minus) &
+               voftmp = vof(i,j,k) - dt*dxi*(Fx_plus - Fx_minus)          -dt*dxi*(Fy_plus      - Fy_minus)     -dt*dxi*(Fz_plus      - Fz_minus) &
                                    - dt*dxi*(Fx_comp_plus - Fx_comp_minus)-dt*dxi*(Fy_comp_plus - Fy_comp_minus)-dt*dxi*(Fz_comp_plus - Fz_comp_minus)
    
                !--- Clip to [0,1] ---
-               if (phitmp .lt. 0.d0) phitmp = 0.0
-               if (phitmp .gt. 1.d0) phitmp = 1.0
+               if (voftmp .lt. 0.d0) voftmp = 0.0
+               if (voftmp .gt. 1.d0) voftmp = 1.0
 
-               vof(i,j,k) = phitmp
+               vof(i,j,k) = voftmp
                end if
             enddo
          enddo
       enddo
 
       ! 4.3 Call halo exchnages along Y and Z for phi 
-      !$acc host_data use_device(phi)
+      !$acc host_data use_device(vof)
       CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, vof, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 2))
       CHECK_CUDECOMP_EXIT(cudecompUpdateHalosX(handle, grid_desc, vof, work_halo_d, CUDECOMP_DOUBLE, piX%halo_extents, halo_periods, 3))
       !$acc end host_data 
@@ -644,12 +651,10 @@ do t=tstart,tfin
                km=k-1
                if (ip .gt. nx) ip=1
                if (im .lt. 1) im=nx
-               ! chempot
-               chempot=phi(i,j,k)*(1.d0-phi(i,j,k))*(1.d0-2.d0*phi(i,j,k))*epsi-eps*(phi(ip,j,k)+phi(im,j,k)+phi(i,jp,k)+phi(i,jm,k)+phi(i,j,kp)+phi(i,j,km)- 6.d0*phi(i,j,k))*ddxi
-               ! chempot*gradphi
-               fxst(i,j,k)=6.d0*sigma*chempot*0.5d0*(phi(ip,j,k)-phi(im,j,k))*dxi
-               fyst(i,j,k)=6.d0*sigma*chempot*0.5d0*(phi(i,jp,k)-phi(i,jm,k))*dxi
-               fzst(i,j,k)=6.d0*sigma*chempot*0.5d0*(phi(i,j,kp)-phi(i,j,km))*dxi
+               curv=0.5d0*(nxn(ip,j,k)-nxn(im,j,k))*dxi + 0.5d0*(nyn(i,jp,k)-nyn(i,jm,k))*dxi + + 0.5d0*(nzn(i,j,kp)-nzn(i,j,km))*dxi
+               fxst(i,j,k)= -sigma*curv*0.5d0*(vof(ip,j,k)-vof(im,j,k))*dxi
+               fyst(i,j,k)= -sigma*curv*0.5d0*(vof(i,jp,k)-vof(i,jm,k))*dxi
+               fzst(i,j,k)= -sigma*curv*0.5d0*(vof(i,j,kp)-vof(i,j,km))*dxi
             enddo
          enddo
       enddo
@@ -952,29 +957,14 @@ enddo
 call cpu_time(t_end)
 elapsed = t_end-t_start
 if (rank .eq. 0) write(*,*)  'Elapsed time (seconds):', elapsed
-#if partflag == 1
-!$acc end data
-!$acc end data
-!$acc end data
-#endif
 !$acc end data
 !$acc end data
 !$acc end data
 
-#if partflag == 1
-! Particle variables
-deallocate(part)
-deallocate(partbuff)
-deallocate(vec_p)
-deallocate(order_p)
-deallocate(buffvar1)
-deallocate(buffvar2)
-#endif
 
 ! Remove allocated variables (add new)
 deallocate(x_ext)
 deallocate(u,v,w)
-deallocate(tanh_psi, mysin, mycos)
 deallocate(rhsu,rhsv,rhsw)
 deallocate(rhsu_o,rhsv_o,rhsw_o)
 

@@ -63,7 +63,7 @@ module velocity
 end module velocity
 
 
-module vof
+module vofmod
    double precision :: C=1.0d0 ! compression coefficien
    double precision :: dFdx, dFdy, dFdz, magGrad
    double precision :: nx_face, ny_face, nz_face
@@ -73,12 +73,12 @@ module vof
    double precision :: Fy_comp_plus, Fy_comp_minus
    double precision :: Fz_comp_plus, Fz_comp_minus
    double precision :: Fx_plus, Fx_minus, Fy_plus, Fy_minus, Fz_plus, Fz_minus
-   double precision :: phitmp, F_face
-   double precision, allocatable :: vof(:,:,:), 
+   double precision :: voftmp, F_face
+   double precision, allocatable :: vof(:,:,:)
    double precision, allocatable :: nxn(:,:,:), nyn(:,:,:), nzn(:,:,:)
-   double precision :: chempot
+   double precision :: curv
    double precision, allocatable :: fxst(:,:,:), fyst(:,:,:), fzst(:,:,:)
-end module phase
+end module vofmod
 
 
 

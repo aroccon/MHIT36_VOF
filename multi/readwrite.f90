@@ -2,7 +2,7 @@ subroutine writefield(t,fieldn)
 ! Output field, file is written in the /output folder 
 
 use velocity
-use phase
+use vofmod
 use mpi
 use mpivar
 use param
@@ -81,7 +81,7 @@ if (fieldn .eq. 4) then
 endif
 
 if (fieldn .eq. 5) then
-  out=phi(1:nx,1+halo_ext:piX%shape(2)-halo_ext,1+halo_ext:piX%shape(3)-halo_ext) !<- out only the inner parts (no halo)
+  out=vof(1:nx,1+halo_ext:piX%shape(2)-halo_ext,1+halo_ext:piX%shape(3)-halo_ext) !<- out only the inner parts (no halo)
   write(namefile,'(a,i8.8,a)') './output/phi_',t,'.dat'
   call mpi_file_open(MPI_COMM_WORLD,namefile,mpi_mode_create+mpi_mode_rdwr,mpi_info_null,f_handle,ierr)
   call mpi_type_create_subarray(3,g_size,p_size,fstart,mpi_order_fortran,mpi_double_precision,ftype,ierr)
@@ -108,7 +108,7 @@ subroutine readfield(fieldn)
 ! Input field, file is written in the /input folder 
 
 use velocity
-use phase
+use vofmod
 use mpi
 use mpivar
 use param
@@ -199,7 +199,7 @@ if (fieldn .eq. 5) then
   !call mpi_file_read_all(f_handle,in,p_size(1)*p_size(2)*p_size(3),mpi_double_precision,mpi_status_ignore,ierr)
   call mpi_file_read(f_handle,in,p_size(1)*p_size(2)*p_size(3),mpi_double_precision,mpi_status_ignore,ierr)
   call mpi_file_close(f_handle,ierr)
-  phi(1:nx,1+halo_ext:piX%shape(2)-halo_ext,1+halo_ext:piX%shape(3)-halo_ext)=in !<- read only the inner parts (no halo) u has halos; in no halos
+  vof(1:nx,1+halo_ext:piX%shape(2)-halo_ext,1+halo_ext:piX%shape(3)-halo_ext)=in !<- read only the inner parts (no halo) u has halos; in no halos
 endif
 
 deallocate(in)
@@ -219,7 +219,7 @@ subroutine readfield_restart(t,fieldn)
 ! Used in case of restart, file is read from the multi/output folder (iteration tstart must be present!)
 
 use velocity
-use phase
+use vofmod
 use mpi
 use mpivar
 use param
@@ -310,7 +310,7 @@ if (fieldn .eq. 5) then
   !call mpi_file_read_all(f_handle,in,p_size(1)*p_size(2)*p_size(3),mpi_double_precision,mpi_status_ignore,ierr)
   call mpi_file_read(f_handle,in,p_size(1)*p_size(2)*p_size(3),mpi_double_precision,mpi_status_ignore,ierr)
   call mpi_file_close(f_handle,ierr)
-  phi(1:nx,1+halo_ext:piX%shape(2)-halo_ext,1+halo_ext:piX%shape(3)-halo_ext)=in !<- read only the inner parts (no halo) u has halos; in no halos
+  vof(1:nx,1+halo_ext:piX%shape(2)-halo_ext,1+halo_ext:piX%shape(3)-halo_ext)=in !<- read only the inner parts (no halo) u has halos; in no halos
 endif
 
 deallocate(in)
